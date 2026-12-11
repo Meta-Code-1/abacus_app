@@ -1,0 +1,7 @@
+# Copy this file to: brain_builders_abacus/android/key.properties
+# NEVER commit key.properties or your .jks keystore file to Git!
+# Note: storeFile is resolved relative to brain_builders_abacus/android/app/
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=upload
+storeFile=upload-keystore.jks
