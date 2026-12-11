@@ -16,7 +16,21 @@ $ManifestPath = Join-Path $AppDir "android\app\src\main\AndroidManifest.xml"
 $KeyPropertiesPath = Join-Path $AppDir "android\key.properties"
 $OutputDir = Join-Path $ReleaseFolder "output"
 
-# 1. Check Flutter CLI
+# 1. Ensure Java / JAVA_HOME is available if JDK was recently installed
+if (-not $env:JAVA_HOME -or -not (Get-Command java -ErrorAction SilentlyContinue)) {
+    foreach ($dir in @("C:\Program Files\Eclipse Adoptium", "C:\Program Files\Java", "C:\Program Files\Microsoft")) {
+        if (Test-Path $dir) {
+            $jdkDir = Get-ChildItem -Path $dir -Directory | Sort-Object Name -Descending | Select-Object -First 1
+            if ($jdkDir -and (Test-Path (Join-Path $jdkDir.FullName "bin\java.exe"))) {
+                $env:JAVA_HOME = $jdkDir.FullName
+                $env:Path = (Join-Path $jdkDir.FullName "bin") + ";" + $env:Path
+                break
+            }
+        }
+    }
+}
+
+# 2. Check Flutter CLI
 $FlutterCmd = Get-Command flutter -ErrorAction SilentlyContinue
 if (-not $FlutterCmd) {
     Write-Error "Flutter CLI was not found on PATH. Install Flutter (https://docs.flutter.dev/get-started/install/windows) and reopen PowerShell."
