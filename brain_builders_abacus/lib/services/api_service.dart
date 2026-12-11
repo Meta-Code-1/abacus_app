@@ -1,11 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as path;
-import 'package:path_provider/path_provider.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/user.dart';
@@ -16,10 +11,11 @@ import '../models/announcement.dart';
 import '../models/gallery_item.dart';
 import '../models/student_level.dart';
 import '../models/user_model.dart';
-import '../providers/realtime_sync_provider.dart';
 
 class ApiService {
   static const String _baseUrl = 'https://app2.brainbuilderchess.com/api';
+  static const String accountDeletionUrl = 'https://app2.brainbuilderchess.com/account-deletion';
+  static const String privacyPolicyUrl = 'https://app2.brainbuilderchess.com/privacy-policy';
 
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
@@ -39,100 +35,15 @@ class ApiService {
     return url;
   }
 
-  static Future<void> downloadAndInstallApkInApp(
-    BuildContext context,
-    String? rawUrl, {
-    String? customFilename,
-  }) async {
+  /// Opens a web URL (e.g., Privacy Policy or Account Deletion page) in an external browser.
+  static Future<void> openExternalUrl(BuildContext context, String rawUrl) async {
     final formattedUrl = formatUrl(rawUrl);
     if (formattedUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid download URL')),
-      );
-      return;
-    }
-
-    final syncProvider = Provider.of<RealtimeSyncProvider>(context, listen: false);
-    
-    try {
-      final fileName = customFilename ?? formattedUrl.split('/').last.split('?').first;
-      final safeFileName = fileName.isEmpty ? 'app_update.apk' : fileName;
-
-      Directory dir;
-      if (Platform.isAndroid) {
-        dir = (await getExternalStorageDirectory()) ?? (await getApplicationDocumentsDirectory());
-      } else {
-        dir = await getApplicationDocumentsDirectory();
-      }
-
-      final savePath = path.join(dir.path, safeFileName);
-      final file = File(savePath);
-
-      syncProvider.startDownload('Downloading update file...');
-      syncProvider.updateDownloadProgress(0.01);
-
-      final client = http.Client();
-      final request = http.Request('GET', Uri.parse(formattedUrl));
-      final response = await client.send(request).timeout(const Duration(minutes: 30));
-
-      final totalBytes = response.contentLength ?? 0;
-      int downloadedBytes = 0;
-      final sink = file.openWrite();
-
-      await for (final chunk in response.stream) {
-        sink.add(chunk);
-        downloadedBytes += chunk.length;
-        if (totalBytes > 0) {
-          final progress = downloadedBytes / totalBytes;
-          final downloadedMb = (downloadedBytes / (1024 * 1024)).toStringAsFixed(1);
-          final totalMb = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
-          syncProvider.startDownload('Downloading update: $downloadedMb MB / $totalMb MB');
-          syncProvider.updateDownloadProgress(progress);
-        } else {
-          final downloadedMb = (downloadedBytes / (1024 * 1024)).toStringAsFixed(1);
-          syncProvider.startDownload('Downloading update: $downloadedMb MB');
-        }
-      }
-
-      await sink.flush();
-      await sink.close();
-      client.close();
-
-      syncProvider.endDownload();
-
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Download complete! Opening $safeFileName...'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 4),
-          ),
+          const SnackBar(content: Text('Invalid URL')),
         );
       }
-
-      try {
-        await launchUrl(Uri.file(savePath), mode: LaunchMode.externalApplication);
-      } catch (_) {
-        try {
-          await launchUrl(Uri.parse('file://$savePath'));
-        } catch (_) {}
-      }
-    } catch (e) {
-      syncProvider.endDownload();
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Download failed: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  static Future<void> launchDownloadUrl(BuildContext context, String? rawUrl) async {
-    final formattedUrl = formatUrl(rawUrl);
-    if (formattedUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid download URL')),
-      );
       return;
     }
 
@@ -152,13 +63,13 @@ class ApiService {
 
       if (!launched && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open download link: $formattedUrl')),
+          SnackBar(content: Text('Could not open link: $formattedUrl')),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error launching URL: $e')),
+          SnackBar(content: Text('Error opening link: $e')),
         );
       }
     }
@@ -236,6 +147,27 @@ class ApiService {
       return jsonDecode(response.body);
     } catch (e) {
       return {'error': 'Profile update failed: ${e.toString()}'};
+    }
+  }
+
+  Future<Map<String, dynamic>> deleteOwnAccount() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.delete(
+        Uri.parse('$baseUrl/auth/account'),
+        headers: headers,
+      );
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200) {
+        return data is Map<String, dynamic> ? data : {'message': 'Account deleted'};
+      }
+      return {
+        'error': (data is Map && data['error'] != null)
+            ? data['error'].toString()
+            : 'Failed to delete account',
+      };
+    } catch (e) {
+      return {'error': 'Account deletion failed: ${e.toString()}'};
     }
   }
 
@@ -436,46 +368,7 @@ class ApiService {
     return response.statusCode == 200;
   }
 
-  // --- Admin Announcement & APK Update CRUD ---
-  Future<String?> uploadApkFile(
-    Uint8List bytes,
-    String filename, {
-    void Function(double progress)? onProgress,
-  }) async {
-    final headers = await _getHeaders();
-
-    try {
-      if (onProgress != null) onProgress(0.2);
-      final base64Str = base64Encode(bytes);
-      if (onProgress != null) onProgress(0.5);
-
-      final response = await http.post(
-        Uri.parse('$baseUrl/upload-apk'),
-        headers: headers,
-        body: jsonEncode({
-          'filename': filename,
-          'base64_data': base64Str,
-        }),
-      ).timeout(const Duration(minutes: 30));
-
-      if (onProgress != null) onProgress(1.0);
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        String url = data['apk_url'] ?? '';
-        if (url.startsWith('/uploads/')) {
-          final baseHost = baseUrl.endsWith('/api')
-              ? baseUrl.substring(0, baseUrl.length - 4)
-              : baseUrl;
-          url = '$baseHost$url';
-        }
-        return url;
-      }
-    } catch (e) {
-      // Ignore or log upload exception
-    }
-    return null;
-  }
+  // --- Admin Announcement CRUD ---
 
   Future<bool> createAnnouncement(
     String title,

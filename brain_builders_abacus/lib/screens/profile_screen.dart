@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../services/api_service.dart';
 import 'login_screen.dart';
 import 'my_information_screen.dart';
 import 'my_class_screen.dart';
@@ -227,13 +228,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     icon: Icons.settings_outlined,
                     iconBg: const Color(0xFFFDF4FF),
                     iconColor: const Color(0xFF8E24AA),
-                    title: 'Settings',
-                    subtitle: 'Manage details of logs and active accounts',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Settings feature coming soon!')),
-                      );
-                    },
+                    title: 'Settings & Privacy',
+                    subtitle: 'Privacy policy, account deletion, and legal info',
+                    onTap: () => _showSettingsSheet(context, auth),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildMenuCard(
+                    icon: Icons.delete_forever_outlined,
+                    iconBg: const Color(0xFFFEF2F2),
+                    iconColor: const Color(0xFFD32F2F),
+                    title: 'Delete Account',
+                    subtitle: 'Permanently delete your account and personal data',
+                    onTap: () => _confirmDeleteAccount(context, auth),
                   ),
                   const SizedBox(height: 12),
                   _buildMenuCard(
@@ -274,6 +280,134 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 40),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSettingsSheet(BuildContext context, AuthProvider auth) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Settings & Privacy',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.privacy_tip_outlined, color: Color(0xFF007AFF)),
+                title: const Text('Privacy Policy', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('View how your data is collected and protected'),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  ApiService.openExternalUrl(context, ApiService.privacyPolicyUrl);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.public_outlined, color: Color(0xFF007AFF)),
+                title: const Text('Web Account Deletion Page', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('Request or complete account deletion online'),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  ApiService.openExternalUrl(context, ApiService.accountDeletionUrl);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.delete_forever_outlined, color: Color(0xFFD32F2F)),
+                title: const Text(
+                  'Delete My Account',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD32F2F)),
+                ),
+                subtitle: const Text('Permanently erase your account and quiz records'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _confirmDeleteAccount(context, auth);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteAccount(BuildContext context, AuthProvider auth) {
+    bool isDeleting = false;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Delete Account'),
+          content: const Text(
+            'This action is permanent and cannot be undone. Your profile information, '
+            'profile photo, and quiz/exam history will be permanently deleted.\n\n'
+            'Are you sure you want to delete your account?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: isDeleting ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: isDeleting
+                  ? null
+                  : () async {
+                      setDialogState(() => isDeleting = true);
+                      final success = await auth.deleteAccount();
+                      if (!dialogContext.mounted) return;
+                      Navigator.pop(dialogContext);
+
+                      if (!context.mounted) return;
+                      if (success) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Your account has been permanently deleted.'),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                        Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(builder: (_) => const LoginScreen()),
+                          (route) => false,
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(auth.errorMessage ?? 'Failed to delete account'),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      }
+                    },
+              child: isDeleting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.red),
+                    )
+                  : const Text('Delete Permanently', style: TextStyle(color: Colors.red)),
             ),
           ],
         ),

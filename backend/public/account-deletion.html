@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account Deletion — Brain Builders Abacus</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f2f6fc;
+      color: #0f172a;
+      margin: 0;
+      padding: 24px 16px;
+      line-height: 1.6;
+    }
+    .card {
+      max-width: 640px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+    h1 { margin-top: 0; font-size: 24px; color: #007aff; }
+    h2 { font-size: 17px; margin-top: 24px; }
+    .box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 16px 0;
+    }
+    label { display: block; font-weight: 600; font-size: 14px; margin-top: 12px; }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      margin-top: 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    button {
+      margin-top: 18px;
+      width: 100%;
+      padding: 12px;
+      background: #d32f2f;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      display: none;
+    }
+    .status.ok { display: block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    a { color: #007aff; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Delete Your Brain Builders Abacus Account</h1>
+    <p>
+      This page allows users of the <strong>Brain Builders Abacus</strong> mobile app
+      (package: <code>com.brainbuilders.brain_builders_abacus</code>) to permanently delete
+      their account and associated personal data without needing to reinstall the app.
+    </p>
+
+    <h2>What Data Is Deleted</h2>
+    <div class="box">
+      <ul>
+        <li>Account credentials and profile details (full name, email address, phone number, student level)</li>
+        <li>Uploaded profile photo</li>
+        <li>Quiz and exam attempt history and scores</li>
+      </ul>
+      <p style="margin-bottom: 0; font-size: 13px; color: #475569;">
+        Deletion is immediate and permanent. Once deleted, your data cannot be recovered.
+      </p>
+    </div>
+
+    <h2>Option 1: Delete Inside the App</h2>
+    <p>Open <strong>Brain Builders Abacus &rarr; Profile &rarr; Delete Account</strong> and confirm.</p>
+
+    <h2>Option 2: Delete Your Account Online</h2>
+    <form id="deleteForm">
+      <label for="email">Registered Email Address</label>
+      <input type="email" id="email" name="email" required placeholder="you@example.com" />
+
+      <label for="password">Account Password</label>
+      <input type="password" id="password" name="password" required placeholder="Enter your password" />
+
+      <button type="submit" id="submitBtn">Permanently Delete My Account</button>
+      <div id="statusMsg" class="status"></div>
+    </form>
+
+    <p style="margin-top: 24px; font-size: 13px; color: #64748b;">
+      Need assistance? See our <a href="/privacy-policy">Privacy Policy</a> or contact your Brain Builders administrator.
+    </p>
+  </div>
+
+  <script>
+    const form = document.getElementById('deleteForm');
+    const btn = document.getElementById('submitBtn');
+    const statusMsg = document.getElementById('statusMsg');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!confirm('Are you sure you want to permanently delete your account and all quiz history? This cannot be undone.')) {
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+      statusMsg.className = 'status';
+      statusMsg.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/auth/public-delete-account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('email').value.trim(),
+            password: document.getElementById('password').value
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          statusMsg.className = 'status ok';
+          statusMsg.textContent = data.message || 'Your account and associated data have been permanently deleted.';
+          form.reset();
+        } else {
+          statusMsg.className = 'status err';
+          statusMsg.textContent = data.error || 'Unable to delete account. Please verify your credentials.';
+        }
+      } catch (err) {
+        statusMsg.className = 'status err';
+        statusMsg.textContent = 'Network error. Please try again later.';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Permanently Delete My Account';
+      }
+    });
+  </script>
+</body>
+</html>

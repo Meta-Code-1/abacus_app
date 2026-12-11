@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../services/api_service.dart';
 import '../../models/announcement.dart';
 import '../../providers/realtime_sync_provider.dart';
@@ -64,11 +63,6 @@ class _AdminManageAnnouncementsState extends State<AdminManageAnnouncements> {
     final titleController = TextEditingController(text: ann?.title ?? '');
     final contentController = TextEditingController(text: ann?.content ?? '');
     final dateController = TextEditingController(text: ann?.dateStr ?? '');
-    final versionController = TextEditingController(text: ann?.versionName ?? '');
-    final apkUrlController = TextEditingController(text: ann?.apkUrl ?? '');
-    
-    bool isAppUpdate = ann?.isAppUpdate ?? false;
-    bool isUploadingApk = false;
 
     // Default to current date if empty
     if (dateController.text.isEmpty) {
@@ -93,15 +87,15 @@ class _AdminManageAnnouncementsState extends State<AdminManageAnnouncements> {
                     controller: titleController,
                     decoration: const InputDecoration(
                       labelText: 'Title',
-                      hintText: 'e.g. New Version v1.2.0 Released!',
+                      hintText: 'e.g. Upcoming Abacus Competition',
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: contentController,
                     decoration: const InputDecoration(
-                      labelText: 'Content / Release Notes',
-                      hintText: 'Describe whats new in this update...',
+                      labelText: 'Content',
+                      hintText: 'Enter announcement details...',
                     ),
                     maxLines: 3,
                   ),
@@ -110,121 +104,6 @@ class _AdminManageAnnouncementsState extends State<AdminManageAnnouncements> {
                     controller: dateController,
                     decoration: const InputDecoration(labelText: 'Display Date (e.g. 30 May 2026)'),
                   ),
-                  const SizedBox(height: 16),
-                  
-                  // App Update Toggle
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.shade50,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.blue.shade200),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: const [
-                            Icon(Icons.system_update_rounded, color: Color(0xFF007AFF), size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Include App Update APK',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                        Switch(
-                          value: isAppUpdate,
-                          activeThumbColor: const Color(0xFF007AFF),
-                          onChanged: (val) {
-                            setDialogState(() {
-                              isAppUpdate = val;
-                              if (val && titleController.text.isEmpty) {
-                                titleController.text = '🚀 New App Update Available!';
-                              }
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // APK Details section if enabled
-                  if (isAppUpdate) ...[
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: versionController,
-                      decoration: const InputDecoration(
-                        labelText: 'Version Name',
-                        hintText: 'e.g. v1.2.0',
-                        prefixIcon: Icon(Icons.sell_outlined, size: 18),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: apkUrlController,
-                      decoration: const InputDecoration(
-                        labelText: 'APK Download URL / Path',
-                        hintText: 'http://... or upload APK file below',
-                        prefixIcon: Icon(Icons.link_rounded, size: 18),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Center(
-                      child: OutlinedButton.icon(
-                        icon: isUploadingApk
-                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.upload_file_rounded, size: 18),
-                        label: Text(isUploadingApk ? 'Uploading APK...' : 'Upload APK File'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF007AFF),
-                          side: const BorderSide(color: Color(0xFF007AFF)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        onPressed: isUploadingApk
-                            ? null
-                            : () async {
-                                final syncProvider = Provider.of<RealtimeSyncProvider>(context, listen: false);
-                                final picker = ImagePicker();
-                                final file = await picker.pickMedia();
-                                if (file != null) {
-                                  if (dialogContext.mounted) {
-                                    setDialogState(() => isUploadingApk = true);
-                                  }
-                                  final lengthMb = (await file.length()) / (1024 * 1024);
-                                  syncProvider.startUpload('Uploading ${lengthMb.toStringAsFixed(1)} MB file...');
-
-                                  final bytes = await file.readAsBytes();
-                                  final uploadedUrl = await _apiService.uploadApkFile(
-                                    bytes,
-                                    file.name,
-                                    onProgress: (p) => syncProvider.updateUploadProgress(p),
-                                  );
-
-                                  syncProvider.endUpload();
-
-                                  if (dialogContext.mounted) {
-                                    setDialogState(() {
-                                      isUploadingApk = false;
-                                      if (uploadedUrl != null) {
-                                        apkUrlController.text = uploadedUrl;
-                                      }
-                                    });
-                                  }
-
-                                  if (uploadedUrl == null && mounted) {
-                                    ScaffoldMessenger.of(this.context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Failed to upload APK file to server. Please try again.'),
-                                        backgroundColor: Colors.red,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -246,20 +125,11 @@ class _AdminManageAnnouncementsState extends State<AdminManageAnnouncements> {
                     );
                     return;
                   }
-                  if (isAppUpdate && apkUrlController.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(this.context).showSnackBar(
-                      const SnackBar(content: Text('Please upload an APK file or specify a download URL.')),
-                    );
-                    return;
-                  }
-
-                  final apkUrlVal = isAppUpdate ? apkUrlController.text.trim() : null;
-                  final versionVal = isAppUpdate ? versionController.text.trim() : null;
 
                   Navigator.pop(dialogContext);
                   setState(() => _isLoading = true);
                   final syncProvider = Provider.of<RealtimeSyncProvider>(context, listen: false);
-                  syncProvider.startUpload("Saving announcement & pushing update...");
+                  syncProvider.startUpload("Saving announcement...");
                   syncProvider.updateUploadProgress(0.3);
 
                   bool success;
@@ -269,8 +139,6 @@ class _AdminManageAnnouncementsState extends State<AdminManageAnnouncements> {
                         titleController.text.trim(),
                         contentController.text.trim(),
                         dateController.text.trim(),
-                        apkUrl: apkUrlVal,
-                        versionName: versionVal,
                       );
                     } else {
                       success = await _apiService.updateAnnouncement(
@@ -278,8 +146,6 @@ class _AdminManageAnnouncementsState extends State<AdminManageAnnouncements> {
                         titleController.text.trim(),
                         contentController.text.trim(),
                         dateController.text.trim(),
-                        apkUrl: apkUrlVal,
-                        versionName: versionVal,
                       );
                     }
                     syncProvider.updateUploadProgress(0.8);
@@ -416,28 +282,6 @@ class _AdminManageAnnouncementsState extends State<AdminManageAnnouncements> {
                               Text(ann.dateStr, style: const TextStyle(fontSize: 11, color: Colors.blue)),
                               const SizedBox(height: 4),
                               Text(ann.content, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-                              if (ann.isAppUpdate && ann.apkUrl != null && ann.apkUrl!.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                InkWell(
-                                  onTap: () => ApiService.downloadAndInstallApkInApp(context, ann.apkUrl),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: const [
-                                      Icon(Icons.download_rounded, size: 14, color: Color(0xFF007AFF)),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Download APK',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF007AFF),
-                                          decoration: TextDecoration.underline,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                           trailing: Row(

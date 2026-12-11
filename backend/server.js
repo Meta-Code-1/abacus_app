@@ -25,6 +25,12 @@ app.use('/uploads', express.static(uploadsDir));
 let broadcast = (data) => {};
 
 app.get('/', (req, res) => res.send('Brain Builders Abacus Backend is running.'));
+app.get('/account-deletion', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'account-deletion.html'));
+});
+app.get('/privacy-policy', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'privacy-policy.html'));
+});
 
 // Helper middleware to verify JWT
 const authenticateToken = (req, res, next) => {
@@ -212,6 +218,65 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
   } catch (err) {
     console.error('Profile update error:', err);
     res.status(500).json({ error: 'Failed to update profile: ' + err.message });
+  }
+});
+
+// Shared helper to delete a user account safely (prevents deleting the sole admin)
+async function deleteUserAccountById(userId, role) {
+  if (role === 'admin') {
+    const [admins] = await db.query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'");
+    if (admins[0].cnt <= 1) {
+      return { status: 400, error: 'Cannot delete the only administrator account' };
+    }
+  }
+  const [result] = await db.query('DELETE FROM users WHERE id = ?', [userId]);
+  if (result.affectedRows === 0) {
+    return { status: 404, error: 'Account not found' };
+  }
+  return { status: 200, message: 'Account and associated personal data permanently deleted.' };
+}
+
+// Authenticated self-service account deletion (called from mobile app)
+app.delete('/api/auth/account', authenticateToken, async (req, res) => {
+  try {
+    const outcome = await deleteUserAccountById(req.user.id, req.user.role);
+    if (outcome.status !== 200) {
+      return res.status(outcome.status).json({ error: outcome.error });
+    }
+    res.json({ message: outcome.message });
+  } catch (err) {
+    console.error('Account deletion error:', err);
+    res.status(500).json({ error: 'Database error during account deletion' });
+  }
+});
+
+// Public web self-service account deletion (called from /account-deletion web page)
+app.post('/api/auth/public-delete-account', async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+
+  try {
+    const [users] = await db.query('SELECT id, password, role FROM users WHERE email = ?', [email.trim()]);
+    if (users.length === 0) {
+      return res.status(404).json({ error: 'No account found with that email address' });
+    }
+
+    const user = users[0];
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const outcome = await deleteUserAccountById(user.id, user.role);
+    if (outcome.status !== 200) {
+      return res.status(outcome.status).json({ error: outcome.error });
+    }
+    res.json({ message: outcome.message });
+  } catch (err) {
+    console.error('Public account deletion error:', err);
+    res.status(500).json({ error: 'Database error during account deletion' });
   }
 });
 

@@ -864,36 +864,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  if (item.isAppUpdate && item.apkUrl != null && item.apkUrl!.isNotEmpty)
-                    SizedBox(
-                      height: 26,
-                      child: ElevatedButton.icon(
-                        icon: const Icon(Icons.download_rounded, size: 13),
-                        label: Text(
-                          item.versionName != null && item.versionName!.isNotEmpty
-                              ? 'Download ${item.versionName}'
-                              : 'Download APK',
-                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF007AFF),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                        onPressed: () => ApiService.downloadAndInstallApkInApp(context, item.apkUrl),
-                      ),
-                    )
-                  else
-                    Text(
-                      item.dateStr,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.grey.shade400,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Text(
+                    item.isAppUpdate && item.versionName != null && item.versionName!.isNotEmpty
+                        ? 'Version ${item.versionName} • ${item.dateStr}'
+                        : item.dateStr,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: item.isAppUpdate ? const Color(0xFF007AFF) : Colors.grey.shade400,
+                      fontWeight: FontWeight.w600,
                     ),
+                  ),
                 ],
               ),
             ),
@@ -1040,7 +1020,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ],
                           ...provider.notifications.map((n) {
-                            final isAppUpdate = n['type'] == 'app_update' || (n['apk_url'] != null && n['apk_url'].toString().isNotEmpty);
+                            final isAppUpdate = n['type'] == 'app_update';
                             return ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: CircleAvatar(
@@ -1066,29 +1046,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   Text(n['body'],
                                       style: const TextStyle(fontSize: 12)),
                                   const SizedBox(height: 4),
-                                  if (isAppUpdate && n['apk_url'] != null && n['apk_url'].toString().isNotEmpty) ...[
-                                    SizedBox(
-                                      height: 28,
-                                      child: ElevatedButton.icon(
-                                        icon: const Icon(Icons.download_rounded, size: 14),
-                                        label: Text(
-                                          n['version_name'] != null && n['version_name'].toString().isNotEmpty
-                                              ? 'Download & Install ${n['version_name']}'
-                                              : 'Download & Install APK',
-                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                                        ),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: const Color(0xFF007AFF),
-                                          foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          elevation: 0,
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                        ),
-                                        onPressed: () => ApiService.downloadAndInstallApkInApp(context, n['apk_url']?.toString()),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                  ],
                                   Text(
                                     _formatTime(n['timestamp']),
                                     style: const TextStyle(

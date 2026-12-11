@@ -6,35 +6,21 @@ This checklist lists every issue found in `d:\mobile\abacus_app\brain_builders_a
 
 ## 1. Critical Blockers (Will Cause Rejection or Broken App)
 
-### A. Missing `INTERNET` Permission in Release Builds
+### A. Missing `INTERNET` Permission in Release Builds — **[FIXED]**
 - **File:** `brain_builders_abacus/android/app/src/main/AndroidManifest.xml`
-- **Current state:** Only `android.permission.POST_NOTIFICATIONS` is declared. `INTERNET` is only in `android/app/src/debug/AndroidManifest.xml`.
-- **Impact:** A release `.apk` or `.aab` will fail to connect to `https://app2.brainbuilderchess.com/api` and WebSockets (`wss://`).
-- **Fix:** Add `<uses-permission android:name="android.permission.INTERNET"/>` to `src/main/AndroidManifest.xml` (included in `play_store_release/templates/AndroidManifest.xml`).
+- Added `<uses-permission android:name="android.permission.INTERNET"/>`.
 
-### B. In-App APK Download & Self-Update Feature (Play Store Policy Violation)
-- **Files:**
-  - `brain_builders_abacus/lib/services/api_service.dart` (`downloadAndInstallApkInApp`, lines 42–120)
-  - `brain_builders_abacus/lib/screens/home_screen.dart` (`Download APK` / `Download & Install APK` buttons, lines 867–887 and 1069–1089)
-  - `brain_builders_abacus/lib/providers/realtime_sync_provider.dart` (lines 124–138, update notification text mentioning APK download)
-- **Impact:** Google Play's **Device and Network Abuse** policy strictly forbids Play Store apps from downloading or installing APKs/executable binaries from outside Google Play. Keeping this code will get the app rejected or removed.
-- **Fix:** Remove `downloadAndInstallApkInApp` and the APK download buttons in the Play Store build (or change the update button to open your app's Google Play Store URL via `launchUrl`).
+### B. In-App APK Download & Self-Update Feature — **[FIXED]**
+- Removed `downloadAndInstallApkInApp` and `uploadApkFile` from `lib/services/api_service.dart`.
+- Removed `Download APK` / `Download & Install APK` buttons from `lib/screens/home_screen.dart` and APK download wording from `lib/providers/realtime_sync_provider.dart`.
 
-### C. Missing In-App Account Deletion (Google Play User Data Policy)
-- **Files:**
-  - `brain_builders_abacus/lib/screens/signup_screen.dart` (supports creating accounts with name, email, phone, password, level)
-  - `brain_builders_abacus/lib/screens/profile_screen.dart` (has Log Out, but no Delete Account option)
-  - `brain_builders_abacus/backend/server.js` (currently only has admin-only `DELETE /api/admin/users/:id`)
-- **Impact:** Because users can create an account inside the app, Google Play **requires** an in-app account deletion option AND an external web URL where users can request account/data deletion.
-- **Fix:**
-  1. Add an authenticated self-delete endpoint on the backend (e.g. `DELETE /api/auth/me` or `DELETE /api/users/me`) that deletes the user's account and associated personal data.
-  2. Add a **Delete Account** button (with confirmation dialog) in `ProfileScreen` or `MyInformationScreen` / `Settings`.
-  3. Host a public web page for account deletion requests and enter its URL in Play Console -> Data safety.
+### C. Missing In-App Account Deletion & Public Deletion URL — **[FIXED]**
+- Added `DELETE /api/auth/account`, `POST /api/auth/public-delete-account`, and `GET /account-deletion` (plus `GET /privacy-policy`) in `backend/server.js` and `backend/public/`.
+- Added `deleteOwnAccount()` in `lib/services/api_service.dart`, `deleteAccount()` in `lib/providers/auth_provider.dart`, and **Delete Account** + **Settings & Privacy** links in `lib/screens/profile_screen.dart`.
+- **Action needed:** Deploy the updated `backend/` to `app2.brainbuilderchess.com` so `https://app2.brainbuilderchess.com/account-deletion` and `/privacy-policy` are live before Play Console submission.
 
-### D. Missing Signing Keystore & `android/key.properties`
-- **File:** `brain_builders_abacus/android/app/build.gradle.kts` (lines 4–8, 35–51)
-- **Current state:** `build.gradle.kts` already looks for `android/key.properties` for the `release` signing config, but neither `key.properties` nor a `.jks` keystore exists yet.
-- **Fix:** Run `play_store_release/scripts/generate_keystore.ps1` to generate `upload-keystore.jks` and `android/key.properties`.
+### D. Signing Keystore & `android/key.properties` — **[FIXED]**
+- Generated `brain_builders_abacus/android/app/upload-keystore.jks` and `brain_builders_abacus/android/key.properties`. Back both up securely!
 
 ### E. Use `.aab` Instead of `.apk` for Play Store Upload
 - **Impact:** Google Play Console rejects `.apk` files for new apps.

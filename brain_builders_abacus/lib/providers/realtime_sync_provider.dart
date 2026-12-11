@@ -122,26 +122,25 @@ class RealtimeSyncProvider extends ChangeNotifier {
       if (type == 'announcement_added') {
         final ann = AnnouncementModel.fromJson(data);
         final isAppUpdate = ann.isAppUpdate || (data['apk_url'] != null && data['apk_url'].toString().isNotEmpty);
-        
-        final notifTitle = isAppUpdate 
-            ? "🚀 New App Update Available!" 
+
+        final notifTitle = isAppUpdate
+            ? "New App Update Available!"
             : "New Announcement";
         final notifBody = isAppUpdate
-            ? "${ann.title} - Tap to download the latest APK update."
+            ? "${ann.title} - Update available on Google Play Store."
             : ann.title;
 
         _addNotification(
           title: notifTitle,
           body: notifBody,
           type: isAppUpdate ? "app_update" : "announcement",
-          apkUrl: ApiService.formatUrl(ann.apkUrl ?? data['apk_url']),
           versionName: ann.versionName ?? data['version_name'],
         );
         // Only push system notification to students — not to the admin who created it
         if (!_isAdmin) {
           NotificationService().showNotification(
             id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-            title: isAppUpdate ? "🚀 New App Update Available!" : "New Announcement 📣",
+            title: isAppUpdate ? "New App Update Available!" : "New Announcement 📣",
             body: notifBody,
           );
         }
