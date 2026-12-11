@@ -16,6 +16,12 @@ class ApiService {
   static const String _baseUrl = 'https://app2.brainbuilderchess.com/api';
   static const String accountDeletionUrl = 'https://app2.brainbuilderchess.com/account-deletion';
   static const String privacyPolicyUrl = 'https://app2.brainbuilderchess.com/privacy-policy';
+  // Pass via --dart-define=GOOGLE_WEB_CLIENT_ID=<your-web-client-id>.apps.googleusercontent.com
+  // or replace defaultValue below with your Google Cloud Web application OAuth Client ID.
+  static const String googleServerClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '',
+  );
 
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
@@ -97,6 +103,31 @@ class ApiService {
       return jsonDecode(response.body);
     } catch (e) {
       return {'error': 'Connection failed: ${e.toString()}'};
+    }
+  }
+
+  Future<Map<String, dynamic>> loginWithGoogle({
+    required String idToken,
+    String? phone,
+    String? level,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/auth/google'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'idToken': idToken,
+          if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+          if (level != null && level.trim().isNotEmpty) 'level': level.trim(),
+        }),
+      );
+      final data = jsonDecode(response.body);
+      if (data is Map<String, dynamic>) {
+        return data;
+      }
+      return {'error': 'Invalid response from server'};
+    } catch (e) {
+      return {'error': 'Google sign-in failed: ${e.toString()}'};
     }
   }
 

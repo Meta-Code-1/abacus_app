@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/google_auth_section.dart';
 import 'signup_screen.dart';
 import 'home_container.dart';
 import 'admin/admin_dashboard_screen.dart';
@@ -371,7 +372,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                                     ),
                                             ),
                                           ),
-                                          const SizedBox(height: 36),
+                                          const GoogleAuthSection(),
+                                          const SizedBox(height: 24),
 
                                           // Sign Up Link
                                           Center(

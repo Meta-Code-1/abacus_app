@@ -4,7 +4,8 @@ Validates release readiness and builds the signed Play Store AAB (and optional t
 #>
 [CmdletBinding()]
 param(
-    [switch]$BuildApk
+    [switch]$BuildApk,
+    [string]$GoogleWebClientId = $env:GOOGLE_WEB_CLIENT_ID
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,8 +60,15 @@ try {
     flutter pub get
     if ($LASTEXITCODE -ne 0) { throw "flutter pub get failed." }
 
+    $dartDefines = @()
+    if (-not [string]::IsNullOrWhiteSpace($GoogleWebClientId)) {
+        $dartDefines += "--dart-define=GOOGLE_WEB_CLIENT_ID=$GoogleWebClientId"
+    } else {
+        Write-Warning "GOOGLE_WEB_CLIENT_ID was not passed. Google Sign-In will show a configuration notice unless set in ApiService.googleServerClientId or passed via -GoogleWebClientId."
+    }
+
     Write-Host "Building signed Play Store App Bundle (.aab)..." -ForegroundColor Cyan
-    flutter build appbundle --release
+    flutter build appbundle --release @dartDefines
     if ($LASTEXITCODE -ne 0) { throw "flutter build appbundle failed." }
 
     New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -71,7 +79,7 @@ try {
 
     if ($BuildApk) {
         Write-Host "Building signed release APK for local testing..." -ForegroundColor Cyan
-        flutter build apk --release
+        flutter build apk --release @dartDefines
         if ($LASTEXITCODE -ne 0) { throw "flutter build apk failed." }
 
         $ApkSource = Join-Path $AppDir "build\app\outputs\apk\release\app-release.apk"

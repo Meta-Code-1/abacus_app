@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const { OAuth2Client } = require('google-auth-library');
 const path = require('path');
 const fs = require('fs');
 require('dotenv').config();
@@ -11,6 +13,11 @@ const db = require('./db');
 const app = express();
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretbrainbuilderskey123';
+const googleClient = new OAuth2Client();
+const ALLOWED_GOOGLE_CLIENT_IDS = (process.env.GOOGLE_CLIENT_ID || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 app.use(cors());
 app.use(express.json({ limit: '2000mb' }));
@@ -159,6 +166,137 @@ app.post('/api/auth/login', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Database error during login' });
+  }
+});
+
+// Google OAuth Sign-In / Registration
+app.post('/api/auth/google', async (req, res) => {
+  const { idToken, phone, level } = req.body;
+
+  if (!idToken) {
+    return res.status(400).json({ error: 'Google ID token is required' });
+  }
+  if (ALLOWED_GOOGLE_CLIENT_IDS.length === 0) {
+    return res.status(503).json({ error: 'Google OAuth is not configured on the server (missing GOOGLE_CLIENT_ID).' });
+  }
+
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: ALLOWED_GOOGLE_CLIENT_IDS,
+    });
+    payload = ticket.getPayload();
+  } catch (err) {
+    console.error('Google token verification failed:', err.message);
+    return res.status(401).json({ error: 'Invalid or expired Google Sign-In token' });
+  }
+
+  if (!payload || !payload.email || !payload.email_verified) {
+    return res.status(400).json({ error: 'Google account email is missing or not verified' });
+  }
+
+  const email = payload.email.trim().toLowerCase();
+  const fullName = (payload.name || email.split('@')[0]).trim();
+  const picture = payload.picture || null;
+
+  try {
+    const [users] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
+
+    if (users.length > 0) {
+      const user = users[0];
+
+      if (user.role !== 'admin') {
+        const currentStatus = user.status || 'approved';
+        if (currentStatus === 'pending') {
+          return res.status(403).json({ error: 'Your account registration is pending approval by the administrator.' });
+        }
+        if (currentStatus === 'denied') {
+          return res.status(403).json({ error: 'Your account registration has been denied by the administrator.' });
+        }
+      }
+
+      let finalProfileImage = user.profile_image || null;
+      if (!finalProfileImage && picture) {
+        finalProfileImage = picture;
+        await db.query('UPDATE users SET profile_image = ? WHERE id = ?', [picture, user.id]).catch(() => {});
+      }
+
+      const token = jwt.sign(
+        { id: user.id, email: user.email, role: user.role, name: user.full_name },
+        JWT_SECRET,
+        { expiresIn: '7d' }
+      );
+
+      return res.json({
+        message: 'Login successful',
+        token,
+        user: {
+          id: user.id,
+          full_name: user.full_name,
+          email: user.email,
+          phone: user.phone,
+          level: user.level,
+          role: user.role,
+          status: user.status || 'approved',
+          profile_image: finalProfileImage,
+        },
+      });
+    }
+
+    // New user via Google: require phone and student level to complete profile
+    if (!phone || !phone.toString().trim() || !level || !level.toString().trim()) {
+      return res.json({
+        needsRegistration: true,
+        googleProfile: {
+          full_name: fullName,
+          email,
+          profile_image: picture,
+        },
+      });
+    }
+
+    const randomPassword = crypto.randomBytes(32).toString('hex');
+    const hashedPassword = await bcrypt.hash(randomPassword, 10);
+    const autoApprove = process.env.GOOGLE_AUTO_APPROVE === 'true';
+    const userStatus = autoApprove ? 'approved' : 'pending';
+
+    const [result] = await db.query(
+      'INSERT INTO users (full_name, email, phone, level, password, role, status, profile_image) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [fullName, email, phone.toString().trim(), level.toString().trim(), hashedPassword, 'student', userStatus, picture]
+    );
+
+    if (!autoApprove) {
+      return res.status(201).json({
+        message: 'Account registered with Google. Your account is pending approval by the administrator.',
+        userId: result.insertId,
+        status: 'pending',
+      });
+    }
+
+    const token = jwt.sign(
+      { id: result.insertId, email, role: 'student', name: fullName },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    return res.status(201).json({
+      message: 'Login successful',
+      token,
+      user: {
+        id: result.insertId,
+        full_name: fullName,
+        email,
+        phone: phone.toString().trim(),
+        level: level.toString().trim(),
+        role: 'student',
+        status: 'approved',
+        profile_image: picture,
+      },
+    });
+  } catch (err) {
+    console.error('Google OAuth error:', err);
+    res.status(500).json({ error: 'Database error during Google authentication' });
   }
 });
 

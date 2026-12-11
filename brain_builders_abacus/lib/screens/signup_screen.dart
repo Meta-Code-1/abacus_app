@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/google_auth_section.dart';
 import 'home_container.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -542,6 +543,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                                     ),
                                             ),
                                           ),
+                                          GoogleAuthSection(availableLevels: _levels),
                                           const SizedBox(height: 12),
 
                                           // Already have an account? Login Link
