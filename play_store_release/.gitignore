@@ -1,0 +1,9 @@
+# Sensitive signing & build outputs — never commit these to Git
+*.jks
+*.keystore
+*.p12
+*.pepk
+key.properties
+output/
+*.aab
+*.apk
